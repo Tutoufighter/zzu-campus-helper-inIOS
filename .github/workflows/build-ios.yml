@@ -1,0 +1,58 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run Unit Tests
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "import sys, json; data=json.load(sys.stdin)['devices']; sims=[d for r in data.values() for d in r if d.get('isAvailable') and 'iPhone' in d.get('name','')]; print(sims[-1]['udid'] if sims else '')")
+          echo "Using Simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project ZzuCampus.xcodeproj \
+            -scheme ZzuCampus \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Unsigned Release iOS App
+        run: |
+          xcodebuild build \
+            -project ZzuCampus.xcodeproj \
+            -scheme ZzuCampus \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package Unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/ZzuCampus.app Payload/
+          zip -r ZzuCampus-iOS-v2.1.0.ipa Payload
+          ls -lh ZzuCampus-iOS-v2.1.0.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZzuCampus-iOS-v2.1.0-ipa
+          path: ZzuCampus-iOS-v2.1.0.ipa
+          retention-days: 30
