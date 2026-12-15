@@ -68,25 +68,25 @@ struct MainContentView: View {
             ThemePickerSheet(
                 currentPalette: viewModel.state.themePalette,
                 currentMode: viewModel.state.themeMode,
-                onSelectPalette: viewModel.setThemePalette,
-                onSelectMode: viewModel.setThemeMode
+                onSelectPalette: { viewModel.setThemePalette($0) },
+                onSelectMode: { viewModel.setThemeMode($0) }
             )
         }
         .fullScreenCover(item: $portalImportMode) { mode in
             PortalImportSheet(
                 mode: mode,
                 primaryColor: theme.primary,
-                onImportCourses: viewModel.importCourses,
-                onSemesterStartDetected: viewModel.setSemesterStartDate,
-                onImportGrades: viewModel.importGpaCourses
+                onImportCourses: { viewModel.importCourses($0, replaceExisting: $1) },
+                onSemesterStartDetected: { viewModel.setSemesterStartDate($0) },
+                onImportGrades: { viewModel.importGpaCourses($0, replaceExisting: $1) }
             )
         }
         .sheet(isPresented: $showMapImport) {
             MapShopImportSheet(
                 initialCampus: viewModel.state.selectedCampus,
                 primaryColor: theme.primary,
-                onImportSpots: viewModel.importCanteenSpots,
-                onCampusSelected: viewModel.setSelectedCampus
+                onImportSpots: { viewModel.importCanteenSpots($0) },
+                onCampusSelected: { viewModel.setSelectedCampus($0) }
             )
         }
     }
