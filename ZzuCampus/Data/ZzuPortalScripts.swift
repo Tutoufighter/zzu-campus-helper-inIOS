@@ -107,7 +107,8 @@ enum ZzuPortalScripts {
             }
           }
 
-          if (!win.__ZZU_MO_HOOKED__ && win.MutationObserver && win.document && win.document.documentElement) {
+          function attachObserver() {
+            if (win.__ZZU_MO_HOOKED__ || !win.MutationObserver || !win.document || !win.document.documentElement) return;
             win.__ZZU_MO_HOOKED__ = true;
             var timer = null;
             var mo = new win.MutationObserver(function(mutations) {
@@ -122,12 +123,45 @@ enum ZzuPortalScripts {
               }, 250);
             });
             mo.observe(win.document.documentElement, { childList: true, subtree: true });
+            hookIframes(win.document);
+          }
+
+          if (win.document && win.document.documentElement) {
+            attachObserver();
+          } else if (win.document && !win.__ZZU_DCL_HOOKED__) {
+            win.__ZZU_DCL_HOOKED__ = true;
+            win.document.addEventListener('DOMContentLoaded', function() {
+              try { attachObserver(); } catch (e) {}
+            }, { once: true });
           }
 
           hookIframes(win.document);
         } catch (e) {}
       }
       installOn(window);
+    })();
+    """#
+
+    /// 页面诊断脚本：查看当前页标题、已拦截 JSON 数量、表格与 iframe 数量
+    static let diagnoseJS: String = #"""
+    (function() {
+      var bodyLen = document.body ? (document.body.innerText || '').trim().length : 0;
+      var tables = document.querySelectorAll('table').length;
+      var frames = document.querySelectorAll('iframe').length;
+      var payloads = [];
+      try {
+        payloads = (window.top && window.top.__ZZU_CAPTURED_COURSE_PAYLOADS__) ? window.top.__ZZU_CAPTURED_COURSE_PAYLOADS__ : [];
+      } catch (e) {
+        payloads = window.__ZZU_CAPTURED_COURSE_PAYLOADS__ || [];
+      }
+      var urls = payloads.slice(-3).map(function(p) {
+        return String(p.url || '').split('?')[0].split('/').slice(-2).join('/');
+      }).join(', ');
+      return '标题:' + (document.title || '无') +
+        ' | 已拦截JSON:' + payloads.length + (urls ? ' (' + urls + ')' : '') +
+        ' | 表格:' + tables +
+        ' | iframe:' + frames +
+        ' | 字数:' + bodyLen;
     })();
     """#
 
