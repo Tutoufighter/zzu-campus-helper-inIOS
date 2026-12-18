@@ -38,7 +38,7 @@ enum ZzuPortalScripts {
               text.indexOf('"examTake') !== -1 ||
               text.indexOf('"dateTimePlace"') !== -1 ||
               text.indexOf('"examBatch"') !== -1 ||
-              (u && (u.indexOf('exam-arrange') !== -1 || u.indexOf('exam-batch') !== -1 || u.indexOf('examTake') !== -1 || u.indexOf('stdExam') !== -1 || u.indexOf('my-exam') !== -1 || u.indexOf('exam-schedule') !== -1 || u.indexOf('getExam') !== -1));
+              (u && (u.indexOf('exam-arrange') !== -1 || u.indexOf('exam-batch') !== -1 || u.indexOf('exam-info') !== -1 || u.indexOf('examInfo') !== -1 || u.indexOf('examTake') !== -1 || u.indexOf('stdExam') !== -1 || u.indexOf('my-exam') !== -1 || u.indexOf('exam-schedule') !== -1 || u.indexOf('getExam') !== -1));
             if (looksLikeExam) {
               try {
                 var parsedExam = JSON.parse(text);
@@ -64,7 +64,7 @@ enum ZzuPortalScripts {
                   root.__ZZU_CAPTURED_COURSE_PAYLOADS__.shift();
                 }
               }
-              var examUrlHit = u && (u.indexOf('exam-arrange') !== -1 || u.indexOf('exam-batch') !== -1 || u.indexOf('examTake') !== -1 || u.indexOf('stdExam') !== -1 || u.indexOf('my-exam') !== -1 || u.indexOf('exam-schedule') !== -1 || u.indexOf('getExam') !== -1);
+              var examUrlHit = u && (u.indexOf('exam-arrange') !== -1 || u.indexOf('exam-batch') !== -1 || u.indexOf('exam-info') !== -1 || u.indexOf('examInfo') !== -1 || u.indexOf('examTake') !== -1 || u.indexOf('stdExam') !== -1 || u.indexOf('my-exam') !== -1 || u.indexOf('exam-schedule') !== -1 || u.indexOf('getExam') !== -1);
               if (examUrlHit) {
                 root.__ZZU_CAPTURED_EXAM_PAYLOADS__.push({ url: u, data: obj });
                 if (root.__ZZU_CAPTURED_EXAM_PAYLOADS__.length > 16) {
@@ -1217,6 +1217,141 @@ enum ZzuPortalScripts {
         return out;
       }
 
+      function formatExamTitle(course, examType) {
+        if (!examType) return course + ' 考试';
+        if (examType === '期末' || examType === '期中') return course + ' ' + examType + '考试';
+        if (examType.length <= 8) return course + ' ' + examType;
+        return course + ' 考试';
+      }
+
+      function isVisibleEl(el, doc) {
+        try {
+          if (!el) return false;
+          var view = doc && doc.defaultView;
+          if (view && typeof view.getComputedStyle === 'function') {
+            var cur = el;
+            while (cur && cur.nodeType === 1) {
+              var cs = view.getComputedStyle(cur);
+              if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+              cur = cur.parentElement;
+            }
+          }
+          if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
+        } catch (e) {}
+        return true;
+      }
+
+      var examTypeRe = /^(期末|期中|补考|缓考|重修|期末考试|期中考试|补考考试|闭卷|开卷|机考|笔试|考查)$/;
+      var noiseLineRe = /^(未结束|已结束|进行中|正常|已安排|待安排|查看已结束|收起已结束|打印.*|选择学期[:：]?|刷新|返回|导出|考试信息|考试安排|我的考试|全部|更多|详情|准考证|座位号?[:：]?|考试地点[:：]?|考试时间[:：]?|考试类型[:：]?)$/;
+      var locationLineRe = /^(主校区|南校区|北校区|东校区|新校区|老校区)|校区|教学楼|实验楼|综合楼|教室|实验室|机房|体育馆|礼堂|考场|[东南西北中]\d+[_-]\d+|\b\d{1,2}[-_]\d{3}\b/;
+      var semesterRe = /^20\d{2}-20\d{2}-\d$/;
+      var pureCodeRe = /^[A-Za-z0-9_-]{4,}$/;
+
+      function parseSingleExamBlock(tokens) {
+        if (!tokens || !tokens.length) return null;
+        var dueDateIso = '';
+        var timeRange = '';
+        var location = '';
+        var seatNo = '';
+        var examType = '';
+        var courseCandidates = [];
+
+        for (var i = 0; i < tokens.length; i++) {
+          var tok = String(tokens[i] || '').replace(/\s+/g, ' ').trim();
+          if (!tok || noiseLineRe.test(tok) || semesterRe.test(tok)) continue;
+
+          var d = extractIsoDate(tok);
+          var t = extractTimeRange(tok);
+          if (d && !dueDateIso) dueDateIso = d;
+          if (t && !timeRange) timeRange = t;
+
+          var seatM = tok.match(/(?:座号|座位号?|号位)\s*[:：]?\s*([A-Za-z0-9-]+)/);
+          if (seatM && !seatNo) {
+            seatNo = seatM[1];
+            if (tok.replace(seatM[0], '').trim().length < 2) continue;
+          }
+
+          if (examTypeRe.test(tok)) {
+            if (!examType) examType = tok;
+            continue;
+          }
+
+          if (d || t) {
+            var stripped = tok
+              .replace(/20\d{2}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}日?/g, '')
+              .replace(/\d{1,2}[:：]\d{2}\s*[-~～至到]\s*\d{1,2}[:：]\d{2}/g, '')
+              .replace(/\b\d{1,2}[:：]\d{2}\b/g, '')
+              .replace(/[()（）\[\]【】\s]/g, '')
+              .trim();
+            if (stripped.length < 2) continue;
+          }
+
+          if (locationLineRe.test(tok)) {
+            if (!location) location = tok;
+            continue;
+          }
+
+          if (!pureCodeRe.test(tok) && tok.length >= 2) {
+            courseCandidates.push(tok);
+          }
+        }
+
+        if (!dueDateIso || courseCandidates.length === 0) return null;
+        var course = cleanCourseName(courseCandidates[0]);
+        if (!course) return null;
+
+        return {
+          courseName: course,
+          title: formatExamTitle(course, examType),
+          dueDateIso: dueDateIso,
+          timeRange: timeRange,
+          location: location,
+          seatNo: seatNo,
+          examType: examType
+        };
+      }
+
+      function parseDomExamBlocks(docs) {
+        var out = [];
+        var dateGlobalRe = /20\d{2}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}/g;
+        for (var d = 0; d < docs.length; d++) {
+          var candidates = docs[d].querySelectorAll('tr, li, [class*="exam"], [class*="item"], [class*="row"], [class*="card"]');
+          for (var i = 0; i < candidates.length; i++) {
+            var el = candidates[i];
+            if (!isVisibleEl(el, docs[d])) continue;
+            var txt = (el.innerText || '').trim();
+            if (txt.length < 10 || txt.length > 420) continue;
+            var matches = txt.match(dateGlobalRe);
+            if (!matches || matches.length !== 1) continue;
+            var tokens = txt.split(/[\r\n\t]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+            var rec = parseSingleExamBlock(tokens);
+            if (rec) out.push(rec);
+          }
+        }
+        return out;
+      }
+
+      function parseTextBlocks(docs) {
+        var out = [];
+        for (var d = 0; d < docs.length; d++) {
+          if (!docs[d].body) continue;
+          var rawText = docs[d].body.innerText || '';
+          var tokens = rawText.split(/[\r\n\t]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+          for (var i = 0; i < tokens.length; i++) {
+            if (!extractIsoDate(tokens[i])) continue;
+            var block = [tokens[i]];
+            for (var j = i + 1; j < Math.min(tokens.length, i + 8); j++) {
+              if (extractIsoDate(tokens[j])) break;
+              if (/^(查看已结束|收起已结束|打印)/.test(tokens[j])) break;
+              block.push(tokens[j]);
+            }
+            var rec = parseSingleExamBlock(block);
+            if (rec) out.push(rec);
+          }
+        }
+        return out;
+      }
+
       function dedupe(items) {
         var seen = {}, res = [];
         for (var i = 0; i < items.length; i++) {
@@ -1251,8 +1386,18 @@ enum ZzuPortalScripts {
         return JSON.stringify({ source: '教务官方考试接口（高精度）', items: jsonItems });
       }
 
-      var domItems = dedupe(parseDomTables(docs));
-      return JSON.stringify({ source: '郑大教务考试页面解析', items: domItems });
+      var tableItems = dedupe(parseDomTables(docs));
+      if (tableItems.length > 0) {
+        return JSON.stringify({ source: '郑大教务考试表格解析', items: tableItems });
+      }
+
+      var blockItems = dedupe(parseDomExamBlocks(docs));
+      if (blockItems.length > 0) {
+        return JSON.stringify({ source: '郑大教务考试列表解析', items: blockItems });
+      }
+
+      var textItems = dedupe(parseTextBlocks(docs));
+      return JSON.stringify({ source: '郑大教务考试文本解析', items: textItems });
     })();
     """#
 }

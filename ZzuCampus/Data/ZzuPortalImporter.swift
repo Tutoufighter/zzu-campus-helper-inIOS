@@ -280,7 +280,8 @@ enum ZzuPortalImporter {
         let codeRegex = try? NSRegularExpression(pattern: #"^[A-Za-z0-9_-]{4,}$"#)
         let excludedTokens: Set<String> = [
             "课程名称", "考试时间", "考试日期", "考试地点", "考场", "座号", "座位号", "考试类型", "状态",
-            "正常", "已安排", "未开始", "已结束", "闭卷", "开卷", "笔试", "机考", "期末考试", "期中考试", "补考", "缓考"
+            "正常", "已安排", "未开始", "未结束", "已结束", "进行中", "闭卷", "开卷", "笔试", "机考",
+            "期末", "期中", "期末考试", "期中考试", "补考", "缓考"
         ]
 
         var seen = Set<String>()
@@ -343,7 +344,7 @@ enum ZzuPortalImporter {
                     && !matches(timeRegex, in: tok)
                     && !tok.hasPrefix("座号")
                     && !tok.hasPrefix("座位")
-                    && (tok.contains("楼") || tok.contains("教") || tok.contains("室") || tok.contains("馆") || tok.contains("中心") || tok.contains("校区") || tok.range(of: #"\d+-\d+"#, options: .regularExpression) != nil)
+                    && (tok.contains("楼") || tok.contains("教") || tok.contains("室") || tok.contains("馆") || tok.contains("中心") || tok.contains("校区") || tok.range(of: #"\d+[-_]\d+"#, options: .regularExpression) != nil)
             } ?? ""
 
             if seatNo.isEmpty, let lastTok = tokens.last,
@@ -358,9 +359,14 @@ enum ZzuPortalImporter {
             if !seatNo.isEmpty { noteParts.append("座号：\(seatNo)") }
             if !examType.isEmpty { noteParts.append("类型：\(examType)") }
 
-            let title = (!examType.isEmpty && examType.contains("考"))
-                ? "\(courseName) \(examType)"
-                : "\(courseName) 考试"
+            let title: String
+            if examType == "期末" || examType == "期中" {
+                title = "\(courseName) \(examType)考试"
+            } else if !examType.isEmpty && examType.contains("考") {
+                title = "\(courseName) \(examType)"
+            } else {
+                title = "\(courseName) 考试"
+            }
 
             let key = "\(courseName)|\(dueDateIso)|\(timeRange)"
             guard !seen.contains(key) else { continue }
@@ -377,7 +383,115 @@ enum ZzuPortalImporter {
             ))
         }
 
+        if out.isEmpty {
+            out = parseZzuExamMultiLineBlocks(lines)
+        }
+
         out.sort { $0.dueDateIso < $1.dueDateIso }
+        return out
+    }
+
+    /// 解析郑州大学新版教务「考试信息」多行卡片/无表头列表格式
+    private static func parseZzuExamMultiLineBlocks(_ lines: [String]) -> [DdlItem] {
+        let dateRegex = try? NSRegularExpression(pattern: #"(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})日?"#)
+        let timeRegex = try? NSRegularExpression(pattern: #"(\d{1,2}[:：]\d{2})\s*[-~～至到]\s*(\d{1,2}[:：]\d{2})"#)
+        let seatRegex = try? NSRegularExpression(pattern: #"(?:座号|座位号?|号位)\s*[:：]?\s*([A-Za-z0-9-]+)"#)
+        let locationRegex = try? NSRegularExpression(pattern: #"^(主校区|南校区|北校区|东校区|新校区|老校区)|校区|教学楼|实验楼|综合楼|教室|实验室|机房|体育馆|礼堂|考场|[东南西北中]\d+[_-]\d+|\b\d{1,2}[-_]\d{3}\b"#)
+        let semesterRegex = try? NSRegularExpression(pattern: #"^20\d{2}-20\d{2}-\d$"#)
+        let pureCodeRegex = try? NSRegularExpression(pattern: #"^[A-Za-z0-9_-]{4,}$"#)
+        let examTypes: Set<String> = ["期末", "期中", "补考", "缓考", "重修", "期末考试", "期中考试", "闭卷", "开卷", "机考", "笔试", "考查"]
+        let noiseLines: Set<String> = ["未结束", "已结束", "进行中", "正常", "已安排", "待安排", "查看已结束", "收起已结束", "刷新", "返回", "导出", "考试信息", "考试安排", "我的考试"]
+
+        var seen = Set<String>()
+        var out: [DdlItem] = []
+
+        for i in lines.indices {
+            guard matches(dateRegex, in: lines[i]) else { continue }
+            var block = [lines[i]]
+            var j = i + 1
+            while j < min(lines.count, i + 8) {
+                if matches(dateRegex, in: lines[j]) { break }
+                if lines[j].hasPrefix("查看已结束") || lines[j].hasPrefix("打印") { break }
+                block.append(lines[j])
+                j += 1
+            }
+
+            var dueDateIso = ""
+            var timeRange = ""
+            var location = ""
+            var seatNo = ""
+            var examType = ""
+            var courseName = ""
+
+            for raw in block {
+                let tok = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if tok.isEmpty || noiseLines.contains(tok) || fullMatches(semesterRegex, in: tok) { continue }
+                let nsTok = tok as NSString
+                let range = NSRange(location: 0, length: nsTok.length)
+
+                let hasDate = dateRegex?.firstMatch(in: tok, range: range)
+                let hasTime = timeRegex?.firstMatch(in: tok, range: range)
+                if let dm = hasDate, dueDateIso.isEmpty {
+                    let y = nsTok.substring(with: dm.range(at: 1))
+                    let mo = Int(nsTok.substring(with: dm.range(at: 2))) ?? 0
+                    let d = Int(nsTok.substring(with: dm.range(at: 3))) ?? 0
+                    if (1...12).contains(mo), (1...31).contains(d) {
+                        dueDateIso = String(format: "%@-%02d-%02d", y, mo, d)
+                    }
+                }
+                if let tm = hasTime, timeRange.isEmpty {
+                    let t1 = nsTok.substring(with: tm.range(at: 1)).replacingOccurrences(of: "：", with: ":")
+                    let t2 = nsTok.substring(with: tm.range(at: 2)).replacingOccurrences(of: "：", with: ":")
+                    timeRange = "\(t1)-\(t2)"
+                }
+                if let sm = seatRegex?.firstMatch(in: tok, range: range), seatNo.isEmpty {
+                    seatNo = nsTok.substring(with: sm.range(at: 1))
+                    continue
+                }
+                if examTypes.contains(tok) {
+                    if examType.isEmpty { examType = tok }
+                    continue
+                }
+                if hasDate != nil || hasTime != nil { continue }
+                if matches(locationRegex, in: tok) {
+                    if location.isEmpty { location = tok }
+                    continue
+                }
+                if courseName.isEmpty && !fullMatches(pureCodeRegex, in: tok) && tok.count >= 2 {
+                    courseName = tok
+                }
+            }
+
+            guard !dueDateIso.isEmpty, !courseName.isEmpty else { continue }
+            var noteParts: [String] = []
+            if !timeRange.isEmpty { noteParts.append("时间：\(timeRange)") }
+            if !location.isEmpty { noteParts.append("考场：\(location)") }
+            if !seatNo.isEmpty { noteParts.append("座号：\(seatNo)") }
+            if !examType.isEmpty { noteParts.append("类型：\(examType)") }
+
+            let title: String
+            if examType == "期末" || examType == "期中" {
+                title = "\(courseName) \(examType)考试"
+            } else if !examType.isEmpty && examType.contains("考") {
+                title = "\(courseName) \(examType)"
+            } else {
+                title = "\(courseName) 考试"
+            }
+
+            let key = "\(courseName)|\(dueDateIso)|\(timeRange)"
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+
+            out.append(DdlItem(
+                id: UUID().uuidString,
+                title: title,
+                courseName: courseName,
+                category: .exam,
+                dueDateIso: dueDateIso,
+                note: noteParts.joined(separator: " · "),
+                isDone: false
+            ))
+        }
         return out
     }
 

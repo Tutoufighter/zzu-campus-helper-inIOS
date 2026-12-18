@@ -83,6 +83,43 @@ final class ImporterParserTests: XCTestCase {
         XCTAssertTrue(parsed[1].note.contains("09"))
     }
 
+    func testParseZzuMultiLineExamCards() {
+        let raw = """
+        选择学期:
+        2026-2027-1
+        2027-01-05 09:00~11:00
+        主校区 南1 南1_304
+        大学物理A（II）
+        期末
+        未结束
+        2027-01-06 14:30~16:30
+        主校区 南2 南2_306
+        大学英语（III）
+        期末
+        未结束
+        2027-01-07 14:30~16:30
+        主校区 南1 南1_304
+        《毛泽东思想和中国特色社会主义理论体系概论》
+        期末
+        未结束
+        2027-01-11 14:30~16:30
+        主校区 南2 南2_205
+        离散数学
+        期末
+        未结束
+        查看已结束
+        """
+        let parsed = ZzuPortalImporter.parseExamsFromTextOrHtml(raw)
+        XCTAssertEqual(parsed.count, 4)
+        XCTAssertEqual(parsed[0].courseName, "大学物理A（II）")
+        XCTAssertEqual(parsed[0].title, "大学物理A（II） 期末考试")
+        XCTAssertEqual(parsed[0].dueDateIso, "2027-01-05")
+        XCTAssertTrue(parsed[0].note.contains("09:00-11:00"))
+        XCTAssertTrue(parsed[0].note.contains("主校区 南1 南1_304"))
+        XCTAssertEqual(parsed[2].courseName, "《毛泽东思想和中国特色社会主义理论体系概论》")
+        XCTAssertEqual(parsed[3].courseName, "离散数学")
+    }
+
     func testCampusDataStateDecodesLegacyV4WithoutStudyFields() throws {
         let legacyJson = """
         {
