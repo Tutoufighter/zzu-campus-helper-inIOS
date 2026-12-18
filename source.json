@@ -1,0 +1,47 @@
+{
+  "$schema": "https://github.com/SideStore/sidestore-source-types/raw/main/schema.json",
+  "name": "郑大助手（ZzuCampus）官方源",
+  "identifier": "edu.zzu.campushelper.source",
+  "subtitle": "郑大助手原生 SwiftUI iOS 版自动更新源",
+  "description": "每次代码提交后由 GitHub Actions 自动构建并发布，支持 SideStore / AltStore 一键更新。",
+  "iconURL": "https://raw.githubusercontent.com/Tutoufighter/zzu-campus-helper-inIOS/main/ZzuCampus/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/Tutoufighter/zzu-campus-helper-inIOS",
+  "tintColor": "#C41E3A",
+  "featuredApps": [
+    "edu.zzu.campushelper"
+  ],
+  "apps": [
+    {
+      "name": "郑大助手",
+      "bundleIdentifier": "edu.zzu.campushelper",
+      "developerName": "ZzuCampus",
+      "subtitle": "郑州大学校园助手原生 iOS 版",
+      "localizedDescription": "原生 SwiftUI 打造的郑州大学校园助手：周课表管理、内置教务直抓、DDL 倒计时墙、GPA 绩点测算、四校区干饭转盘，100% 本地存储、无广告。",
+      "iconURL": "https://raw.githubusercontent.com/Tutoufighter/zzu-campus-helper-inIOS/main/ZzuCampus/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#C41E3A",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "2.1.0",
+          "buildVersion": "216",
+          "date": "2026-12-18T08:21:01Z",
+          "localizedDescription": "feat(ci): add Appetize.io simulator deploy and SideStore auto-update source",
+          "downloadURL": "https://github.com/Tutoufighter/zzu-campus-helper-inIOS/releases/download/v2.1.0-build.216/ZzuCampus-iOS-v2.1.0-b216.ipa",
+          "size": 3608531,
+          "minOSVersion": "16.0",
+          "sha256": "c03f50ec1f31bce59a92db76889cd256405604cc1e3a9bc90bf41371ee52c79d"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "2.1.0",
+      "versionDate": "2026-12-18T08:21:01Z",
+      "versionDescription": "feat(ci): add Appetize.io simulator deploy and SideStore auto-update source",
+      "downloadURL": "https://github.com/Tutoufighter/zzu-campus-helper-inIOS/releases/download/v2.1.0-build.216/ZzuCampus-iOS-v2.1.0-b216.ipa",
+      "size": 3608531
+    }
+  ],
+  "news": []
+}
