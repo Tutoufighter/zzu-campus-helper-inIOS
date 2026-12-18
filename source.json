@@ -23,6 +23,16 @@
       "versions": [
         {
           "version": "2.1.0",
+          "buildVersion": "217",
+          "date": "2026-12-18T09:17:56Z",
+          "localizedDescription": "Fix ZZU exam extraction for headerless exam-info list layout",
+          "downloadURL": "https://github.com/Tutoufighter/zzu-campus-helper-inIOS/releases/download/v2.1.0-build.217/ZzuCampus-iOS-v2.1.0-b217.ipa",
+          "size": 3615009,
+          "minOSVersion": "16.0",
+          "sha256": "84e2c0124c772ab02a186d0e60305817bf3d4a369ccb11b69183f7d63f64cf5e"
+        },
+        {
+          "version": "2.1.0",
           "buildVersion": "216",
           "date": "2026-12-18T08:21:01Z",
           "localizedDescription": "feat(ci): add Appetize.io simulator deploy and SideStore auto-update source",
@@ -37,10 +47,10 @@
         "privacy": {}
       },
       "version": "2.1.0",
-      "versionDate": "2026-12-18T08:21:01Z",
-      "versionDescription": "feat(ci): add Appetize.io simulator deploy and SideStore auto-update source",
-      "downloadURL": "https://github.com/Tutoufighter/zzu-campus-helper-inIOS/releases/download/v2.1.0-build.216/ZzuCampus-iOS-v2.1.0-b216.ipa",
-      "size": 3608531
+      "versionDate": "2026-12-18T09:17:56Z",
+      "versionDescription": "Fix ZZU exam extraction for headerless exam-info list layout",
+      "downloadURL": "https://github.com/Tutoufighter/zzu-campus-helper-inIOS/releases/download/v2.1.0-build.217/ZzuCampus-iOS-v2.1.0-b217.ipa",
+      "size": 3615009
     }
   ],
   "news": []
