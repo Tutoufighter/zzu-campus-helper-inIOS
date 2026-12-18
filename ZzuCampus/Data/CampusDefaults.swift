@@ -11,7 +11,9 @@ enum CampusDefaults {
             priorCredits: 42.0,
             priorGpa: 3.45,
             canteenSpots: defaultCanteenSpots(),
-            recentDraws: []
+            recentDraws: [],
+            studyTopics: defaultStudyTopics(),
+            recentStudyDraws: []
         )
     }
 
@@ -149,6 +151,166 @@ enum CampusDefaults {
             CanteenSpot(id: "win_ec_p3_3", name: "三楼美食广场 · 减脂轻食/意面沙拉", area: .eastPlaza3, signatureDishes: "鸡胸肉荞麦面沙拉、黑椒牛肉意面、全麦三明治", avgPrice: 19, locationHint: "控卡期与夜跑后清爽选择", windowInfo: "三楼广场 · 轻食档", campus: .east),
             CanteenSpot(id: "win_ec_oc_1", name: "康复前街/大学路 · 医学院周边美食", area: .eastOffCampus, signatureDishes: "热干面、螺蛳粉、胡辣汤、瑞幸/蜜雪冰城", avgPrice: 16, locationHint: "紧邻郑大一附院与医学院生活圈，外食超方便", windowInfo: "康复前街商圈", campus: .east),
             CanteenSpot(id: "win_ec_oc_2", name: "二七万象城/中原路 · 周末聚餐商圈", area: .eastOffCampus, signatureDishes: "海底捞、日式烤肉、霸王茶姬、甜品咖啡", avgPrice: 52, locationHint: "步行/地铁直达万象城，聚会改善伙食好去处", windowInfo: "二七万象城", campus: .east),
+        ]
+    }
+
+    // MARK: - Default Study Topics (Backend Development for Beginners)
+
+    static func defaultStudyTopics() -> [StudyTopic] {
+        [
+            // 语言与基础
+            StudyTopic(
+                id: "st_lang_syntax",
+                title: "核心语法与集合容器",
+                domain: .languageAndBase,
+                summary: "梳理主攻后端语言（Java/Go/Python）的数组、哈希表、切片/List、泛型与常用标准库。",
+                suggestedMinutes: 45,
+                resourceHint: "手写 3 个集合增删改查与排序小练习"
+            ),
+            StudyTopic(
+                id: "st_lang_error",
+                title: "异常处理与日志规范",
+                domain: .languageAndBase,
+                summary: "理解异常捕获、自定义业务错误码，以及 INFO/WARN/ERROR 日志分级打印。",
+                suggestedMinutes: 30,
+                resourceHint: "给小项目加上统一错误返回结构与请求日志"
+            ),
+            StudyTopic(
+                id: "st_lang_ds",
+                title: "数据结构与时间复杂度",
+                domain: .languageAndBase,
+                summary: "掌握链表、栈、队列、哈希表、二叉树及常见 O(1)/O(logN)/O(N) 复杂度分析。",
+                suggestedMinutes: 45,
+                resourceHint: "在 LeetCode 刷 2 道哈希表或链表简单/中等题"
+            ),
+            StudyTopic(
+                id: "st_lang_conc",
+                title: "线程、协程与并发基础",
+                domain: .languageAndBase,
+                summary: "理解进程与线程区别、线程池/Goroutine、锁与竞态条件的基本概念。",
+                suggestedMinutes: 60,
+                resourceHint: "写一个多线程/协程并发抓取或计数器加锁 Demo"
+            ),
+
+            // 网络与协议
+            StudyTopic(
+                id: "st_net_http",
+                title: "HTTP/HTTPS 与状态码",
+                domain: .networkAndProtocol,
+                summary: "搞懂 GET/POST/PUT/DELETE、Header、常见状态码 200/301/400/401/403/404/500 与 HTTPS 加密流程。",
+                suggestedMinutes: 40,
+                resourceHint: "用浏览器 DevTools 或 curl 观察一次完整 HTTP 报文"
+            ),
+            StudyTopic(
+                id: "st_net_rest",
+                title: "RESTful API 与 JSON 规范",
+                domain: .networkAndProtocol,
+                summary: "学习资源命名、路径参数 vs 查询参数、统一响应体与接口参数校验。",
+                suggestedMinutes: 40,
+                resourceHint: "为一个 Todo 后端设计完整的 CRUD 接口文档"
+            ),
+            StudyTopic(
+                id: "st_net_auth",
+                title: "Cookie、Session 与 JWT 鉴权",
+                domain: .networkAndProtocol,
+                summary: "对比有状态 Session 与无状态 JWT 的登录鉴权流程，理解 Token 过期与刷新机制。",
+                suggestedMinutes: 45,
+                resourceHint: "在 jwt.io 解析一个 Token 并梳理登录拦截流程"
+            ),
+            StudyTopic(
+                id: "st_net_tcp",
+                title: "TCP 三次握手与 Socket",
+                domain: .networkAndProtocol,
+                summary: "了解 TCP/UDP 区别、三次握手与四次挥手、DNS 解析及端口监听原理。",
+                suggestedMinutes: 45,
+                resourceHint: "画一遍从浏览器输入网址到返回页面的全链路图"
+            ),
+
+            // 数据库与缓存
+            StudyTopic(
+                id: "st_db_sql",
+                title: "SQL 联表查询与聚合",
+                domain: .databaseAndCache,
+                summary: "熟练编写 SELECT、JOIN、GROUP BY、HAVING、子查询与分页 LIMIT。",
+                suggestedMinutes: 45,
+                resourceHint: "建两张表（用户表/订单表）练习 5 条常见业务 SQL"
+            ),
+            StudyTopic(
+                id: "st_db_index",
+                title: "MySQL 索引与 B+ 树入门",
+                domain: .databaseAndCache,
+                summary: "理解主键索引、联合索引最左前缀原则、回表以及用 EXPLAIN 看执行计划。",
+                suggestedMinutes: 50,
+                resourceHint: "对一条慢查询加索引并用 EXPLAIN 对比前后变化"
+            ),
+            StudyTopic(
+                id: "st_db_tx",
+                title: "数据库事务 ACID 与隔离级别",
+                domain: .databaseAndCache,
+                summary: "掌握原子性/一致性/隔离性/持久性，了解脏读、不可重复读、幻读与行锁。",
+                suggestedMinutes: 45,
+                resourceHint: "用转账场景模拟一次 BEGIN / COMMIT / ROLLBACK"
+            ),
+            StudyTopic(
+                id: "st_db_redis",
+                title: "Redis 基础数据结构与缓存",
+                domain: .databaseAndCache,
+                summary: "熟悉 String/Hash/List/Set/ZSet 常见用途、过期时间 TTL 与缓存读写模式。",
+                suggestedMinutes: 40,
+                resourceHint: "用 Redis 实现一个简易验证码过期或排行榜 Demo"
+            ),
+
+            // 框架与工程
+            StudyTopic(
+                id: "st_fw_router",
+                title: "Web 框架路由与中间件",
+                domain: .frameworkAndEngineering,
+                summary: "了解 Spring Boot / Gin / FastAPI 的请求生命周期、路由分发与统一拦截器。",
+                suggestedMinutes: 50,
+                resourceHint: "写一个记录接口耗时与鉴权的全局中间件"
+            ),
+            StudyTopic(
+                id: "st_fw_orm",
+                title: "ORM 与数据库 CRUD 实战",
+                domain: .frameworkAndEngineering,
+                summary: "掌握分层架构（Controller / Service / DAO）、数据库连接池与防 SQL 注入。",
+                suggestedMinutes: 60,
+                resourceHint: "完成一套带分页和条件查询的后端接口并自测"
+            ),
+            StudyTopic(
+                id: "st_fw_git",
+                title: "Git 分支管理与协作流",
+                domain: .frameworkAndEngineering,
+                summary: "熟练使用 branch、merge、rebase、stash、reset 及规范的 commit 信息。",
+                suggestedMinutes: 30,
+                resourceHint: "本地模拟一次 feature 分支开发并解决一次合并冲突"
+            ),
+            StudyTopic(
+                id: "st_fw_linux",
+                title: "Linux 常用命令与权限管理",
+                domain: .frameworkAndEngineering,
+                summary: "掌握 ls/grep/tail/ps/netstat/chmod/vim 与环境变量配置，能看懂线上日志。",
+                suggestedMinutes: 40,
+                resourceHint: "练习用 grep + tail -f 排查日志和查端口占用"
+            ),
+
+            // 进阶与部署
+            StudyTopic(
+                id: "st_ops_docker",
+                title: "Docker 镜像与容器入门",
+                domain: .architectureAndOps,
+                summary: "理解 Image、Container、Dockerfile 与 docker-compose，快速拉起 MySQL/Redis。",
+                suggestedMinutes: 50,
+                resourceHint: "写一个 Dockerfile 打包自己的后端服务并本地跑起来"
+            ),
+            StudyTopic(
+                id: "st_ops_nginx",
+                title: "Nginx 反向代理与跨域",
+                domain: .architectureAndOps,
+                summary: "了解反向代理、静态资源托管、HTTPS 证书配置与常见 CORS 跨域排查。",
+                suggestedMinutes: 40,
+                resourceHint: "读懂一份标准 nginx.conf 的 server / location 配置"
+            ),
         ]
     }
 }

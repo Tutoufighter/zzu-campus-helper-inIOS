@@ -112,6 +112,61 @@ final class CampusViewModel: ObservableObject {
         mutate { $0.ddls.removeAll { $0.id == id } }
     }
 
+    func importExamDdls(_ imported: [DdlItem], replaceExisting: Bool) {
+        guard !imported.isEmpty else { return }
+        let cleaned = imported.map { item -> DdlItem in
+            var copy = item
+            copy.title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            copy.courseName = item.courseName.trimmingCharacters(in: .whitespacesAndNewlines)
+            copy.category = .exam
+            copy.dueDateIso = item.dueDateIso.trimmingCharacters(in: .whitespacesAndNewlines)
+            copy.note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            return copy
+        }.filter { !$0.title.isEmpty && !$0.dueDateIso.isEmpty }
+        guard !cleaned.isEmpty else { return }
+
+        func examKey(_ item: DdlItem) -> String {
+            let baseName = item.courseName.isEmpty ? item.title : item.courseName
+            let norm = baseName
+                .replacingOccurrences(of: "期末考试", with: "")
+                .replacingOccurrences(of: "期中考试", with: "")
+                .replacingOccurrences(of: "考试", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return "\(norm)|\(item.dueDateIso)"
+        }
+
+        mutate { s in
+            if replaceExisting {
+                // Only replace existing exam DDLs; keep homework, lab, and competition DDLs untouched
+                s.ddls.removeAll { $0.category == .exam }
+                var seen = Set<String>()
+                for item in cleaned {
+                    let key = examKey(item)
+                    if !seen.contains(key) {
+                        seen.insert(key)
+                        s.ddls.append(item)
+                    }
+                }
+            } else {
+                var existingIndexByKey: [String: Int] = [:]
+                for (idx, existing) in s.ddls.enumerated() where existing.category == .exam {
+                    existingIndexByKey[examKey(existing)] = idx
+                }
+                for item in cleaned {
+                    let key = examKey(item)
+                    if let idx = existingIndexByKey[key] {
+                        if !item.note.isEmpty && s.ddls[idx].note != item.note {
+                            s.ddls[idx].note = item.note
+                        }
+                    } else {
+                        existingIndexByKey[key] = s.ddls.count
+                        s.ddls.append(item)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - GPA
 
     func setGpaMode(_ mode: GpaMode) {
@@ -298,6 +353,52 @@ final class CampusViewModel: ObservableObject {
     func recordCanteenDraw(_ spotName: String) {
         mutate { s in
             s.recentDraws = Array(([spotName] + s.recentDraws).prefix(8))
+        }
+    }
+
+    // MARK: - Study Roulette
+
+    func addCustomStudyTopic(
+        title: String,
+        domain: StudyDomain,
+        summary: String,
+        suggestedMinutes: Int,
+        resourceHint: String
+    ) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else { return }
+        let cleanSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanHint = resourceHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let topic = StudyTopic(
+            id: UUID().uuidString,
+            title: cleanTitle,
+            domain: domain,
+            summary: cleanSummary.isEmpty ? "自定义后端学习主题" : cleanSummary,
+            suggestedMinutes: min(240, max(10, suggestedMinutes)),
+            resourceHint: cleanHint.isEmpty ? "结合官方文档与本地小 Demo 动手验证" : cleanHint,
+            isCustom: true
+        )
+        mutate { $0.studyTopics.insert(topic, at: 0) }
+    }
+
+    func deleteStudyTopic(_ id: String) {
+        mutate { $0.studyTopics.removeAll { $0.id == id } }
+    }
+
+    func restoreDefaultStudyTopics() {
+        mutate { s in
+            let defaults = CampusDefaults.defaultStudyTopics()
+            let existingKeys = Set(s.studyTopics.map { "\($0.domain.rawValue)|\($0.title.trimmingCharacters(in: .whitespaces))" })
+            let missing = defaults.filter {
+                !existingKeys.contains("\($0.domain.rawValue)|\($0.title.trimmingCharacters(in: .whitespaces))")
+            }
+            s.studyTopics.append(contentsOf: missing)
+        }
+    }
+
+    func recordStudyDraw(_ topicTitle: String) {
+        mutate { s in
+            s.recentStudyDraws = Array(([topicTitle] + s.recentStudyDraws).prefix(8))
         }
     }
 }

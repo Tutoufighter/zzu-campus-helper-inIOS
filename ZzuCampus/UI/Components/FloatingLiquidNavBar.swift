@@ -5,6 +5,7 @@ enum CampusTab: Int, CaseIterable, Identifiable {
     case ddl = 1
     case gpa = 2
     case canteen = 3
+    case study = 4
 
     var id: Int { rawValue }
 
@@ -14,6 +15,7 @@ enum CampusTab: Int, CaseIterable, Identifiable {
         case .ddl: return "DDL"
         case .gpa: return "绩点"
         case .canteen: return "干饭"
+        case .study: return "学习"
         }
     }
 
@@ -23,6 +25,7 @@ enum CampusTab: Int, CaseIterable, Identifiable {
         case .ddl: return "checklist"
         case .gpa: return "function"
         case .canteen: return "fork.knife"
+        case .study: return "graduationcap.fill"
         }
     }
 }
@@ -35,7 +38,7 @@ struct FloatingLiquidNavBar: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(CampusTab.allCases) { tab in
                 let isSelected = selectedTab == tab
                 Button {
@@ -91,7 +94,7 @@ struct FloatingLiquidNavBar: View {
                 )
         )
         .shadow(color: Color.black.opacity(isDark ? 0.45 : 0.12), radius: 16, x: 0, y: 8)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 12)
         .padding(.bottom, 6)
     }
 }

@@ -61,6 +61,12 @@ final class CampusLocalStore {
             next.schemaVersion = 4
             next.canteenSpots.append(contentsOf: additions)
         }
+        if next.schemaVersion < 5 {
+            if next.studyTopics.isEmpty {
+                next.studyTopics = CampusDefaults.defaultStudyTopics()
+            }
+            next.schemaVersion = 5
+        }
         if !next.semesterStartDateIso.trimmingCharacters(in: .whitespaces).isEmpty,
            let start = DateHelper.parseIsoDate(next.semesterStartDateIso) {
             let mondayStart = DateHelper.mondayOfWeek(for: start)

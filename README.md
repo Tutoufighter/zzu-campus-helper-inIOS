@@ -13,7 +13,34 @@
 
 ---
 
-## 如何安装到 iPhone
+## 实时预览与一键更新（已集成 GitHub Actions 自动化）
+
+每次推送代码到 `main`（或在 Actions 页面手动点击 **Run workflow**），云端会自动完成单元测试、模拟器构建、真机 IPA 打包、GitHub Release 发布与更新源刷新。
+
+### 方式 A：电脑浏览器直接试玩（Appetize.io，免手机/免下载）
+
+1. 注册并登录 [Appetize.io](https://appetize.io/)（免费账号自带每月免费试玩额度），在后台 **API Token** 页面生成一个 API Token。
+2. 打开本仓库的 **Settings → Secrets and variables → Actions**：
+   - 在 **Secrets** 中新增：`APPETIZE_API_TOKEN` = 你的 API Token。
+3. 推送一次代码（或手动触发 **Build & Publish iOS** 工作流）：
+   - 构建完成后，在这次运行的 **Summary（摘要页）** 中会直接显示 **Appetize.io 浏览器在线试玩链接** 以及生成的 `publicKey`。
+4. 将这个 `publicKey` 保存到仓库 **Settings → Secrets and variables → Actions → Variables**，命名为 `APPETIZE_PUBLIC_KEY`。
+   - 此后每次推送代码，都会自动覆盖更新**同一个试玩链接**，直接在电脑浏览器刷新即可体验最新版。
+
+### 方式 B：iPhone 真机免手动传包（SideStore / AltStore 一键更新）
+
+> 注意：请确保本 GitHub 仓库为 **Public（公开）**，否则 SideStore 无法直接拉取 `source.json` 和 Release 中的 `.ipa`。
+
+1. 推送一次代码让 **Build & Publish iOS** 跑完，仓库根目录会自动生成/更新 `source.json`，同时自动发布对应的 GitHub Release。
+2. 在 iPhone 上打开 **SideStore**（或 AltStore）→ **Sources（源）** → 右上角 **+**，添加订阅源地址：
+   ```text
+   https://raw.githubusercontent.com/Tutoufighter/zzu-campus-helper-inIOS/main/source.json
+   ```
+3. 首次点击安装「郑大助手」；之后每次代码更新并完成云端构建，只需在手机 SideStore 里下拉刷新并点一下 **Update（更新）**，无需电脑传包。
+
+---
+
+## 手动安装到 iPhone
 
 ### 方式一：Windows 电脑（无需 Mac，通过 GitHub Actions 云端打包 `.ipa`）
 

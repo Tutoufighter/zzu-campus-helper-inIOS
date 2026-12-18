@@ -39,6 +39,7 @@ struct MainContentView: View {
                     case .ddl:
                         DdlView(
                             viewModel: viewModel,
+                            onOpenPortalImport: { portalImportMode = .exams },
                             onOpenThemePicker: { showThemePicker = true }
                         )
                     case .gpa:
@@ -51,6 +52,11 @@ struct MainContentView: View {
                         CanteenView(
                             viewModel: viewModel,
                             onOpenMapImport: { showMapImport = true },
+                            onOpenThemePicker: { showThemePicker = true }
+                        )
+                    case .study:
+                        StudyView(
+                            viewModel: viewModel,
                             onOpenThemePicker: { showThemePicker = true }
                         )
                     }
@@ -78,7 +84,8 @@ struct MainContentView: View {
                 primaryColor: theme.primary,
                 onImportCourses: { viewModel.importCourses($0, replaceExisting: $1) },
                 onSemesterStartDetected: { viewModel.setSemesterStartDate($0) },
-                onImportGrades: { viewModel.importGpaCourses($0, replaceExisting: $1) }
+                onImportGrades: { viewModel.importGpaCourses($0, replaceExisting: $1) },
+                onImportExams: { viewModel.importExamDdls($0, replaceExisting: $1) }
             )
         }
         .sheet(isPresented: $showMapImport) {

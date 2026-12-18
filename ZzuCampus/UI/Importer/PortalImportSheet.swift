@@ -8,6 +8,7 @@ struct PortalImportSheet: View {
     let onImportCourses: ([CourseItem], Bool) -> Void
     let onSemesterStartDetected: (String) -> Void
     let onImportGrades: ([GpaCourse], Bool) -> Void
+    let onImportExams: ([DdlItem], Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -17,14 +18,61 @@ struct PortalImportSheet: View {
     )
     @State private var urlInput = ZzuPortalImporter.urlZzuSecondaryPortal
     @State private var pasteText = ""
-    @State private var statusMessage = "请先登录郑大教务系统，进入「我的课表」或「成绩查询」页面后点击下方提取按钮。"
+    @State private var statusMessage = ""
     @State private var isErrorStatus = false
     @State private var replaceExisting = true
 
     @State private var previewCourses: [CourseItem] = []
     @State private var previewGrades: [GpaCourse] = []
+    @State private var previewExams: [DdlItem] = []
     @State private var detectedSemesterStart = ""
     @State private var showPreview = false
+
+    private var navTitle: String {
+        switch mode {
+        case .courses: return "导入郑大课表"
+        case .grades: return "导入郑大成绩"
+        case .exams: return "导入郑大考试"
+        }
+    }
+
+    private var defaultStatusHint: String {
+        switch mode {
+        case .courses:
+            return "请先登录郑大教务系统，进入「我的课表」页面后点击下方提取按钮。"
+        case .grades:
+            return "请先登录郑大教务系统，进入「我的成绩」或「成绩查询」页面后点击下方提取按钮。"
+        case .exams:
+            return "请先登录郑大教务系统，进入「我的考试」或「考试安排」页面后点击下方提取按钮。"
+        }
+    }
+
+    private var extractButtonTitle: String {
+        switch mode {
+        case .courses: return "提取当前页课表"
+        case .grades: return "提取当前页成绩"
+        case .exams: return "提取当前页考试"
+        }
+    }
+
+    private var pasteHintText: String {
+        switch mode {
+        case .courses:
+            return "支持粘贴教务课表文本、树维接口 JSON、EAMS 网页源码或「课程 周一 1-2节 教室」单行格式。"
+        case .grades:
+            return "支持粘贴教务成绩单表格文本或 HTML，自动识别公选/通识选修不计绩点课程。"
+        case .exams:
+            return "支持粘贴教务考试安排表格文本、HTML 源码、接口 JSON，或「课程名称 2026-06-22 08:30-10:30 考场 座号」单行格式。"
+        }
+    }
+
+    private var replaceToggleTitle: String {
+        switch mode {
+        case .courses: return "覆盖现有课表（关闭则合并去重）"
+        case .grades: return "覆盖现有绩点课程（关闭则追加）"
+        case .exams: return "覆盖现有考试类 DDL（关闭则合并去重）"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -49,8 +97,16 @@ struct PortalImportSheet: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .navigationTitle(mode == .courses ? "导入郑大课表" : "导入郑大成绩")
+            .navigationTitle(navTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if statusMessage.isEmpty {
+                    statusMessage = defaultStatusHint
+                }
+                if mode == .exams {
+                    replaceExisting = false
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -138,6 +194,9 @@ struct PortalImportSheet: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     portalLinkChip("教务门户(推荐)", url: ZzuPortalImporter.urlZzuSecondaryPortal)
+                    if mode == .exams {
+                        portalLinkChip("考试安排", url: ZzuPortalImporter.urlZzuExamArrange)
+                    }
                     portalLinkChip("新版教务", url: ZzuPortalImporter.urlZzuStudent)
                     portalLinkChip("网上办事大厅", url: ZzuPortalImporter.urlZzuEhall)
                     portalLinkChip("老版教务", url: ZzuPortalImporter.urlZzuOldJw)
@@ -236,7 +295,7 @@ struct PortalImportSheet: View {
                     Button {
                         extractFromWebView()
                     } label: {
-                        Label(mode == .courses ? "提取当前页课表" : "提取当前页成绩", systemImage: "wand.and.stars")
+                        Label(extractButtonTitle, systemImage: "wand.and.stars")
                             .font(.subheadline.bold())
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -253,9 +312,7 @@ struct PortalImportSheet: View {
 
     private var textImportView: some View {
         VStack(spacing: 12) {
-            Text(mode == .courses
-                 ? "支持粘贴教务课表文本、树维接口 JSON、EAMS 网页源码或「课程 周一 1-2节 教室」单行格式。"
-                 : "支持粘贴教务成绩单表格文本或 HTML，自动识别公选/通识选修不计绩点课程。")
+            Text(pasteHintText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,7 +352,7 @@ struct PortalImportSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Toggle(mode == .courses ? "覆盖现有课表（关闭则合并去重）" : "覆盖现有绩点课程（关闭则追加）", isOn: $replaceExisting)
+                    Toggle(replaceToggleTitle, isOn: $replaceExisting)
                     if !detectedSemesterStart.isEmpty {
                         HStack {
                             Text("识别到学期起始日期")
@@ -318,7 +375,7 @@ struct PortalImportSheet: View {
                             }
                         }
                     }
-                } else {
+                } else if mode == .grades {
                     Section("已识别 \(previewGrades.count) 门成绩（点击切换是否计入绩点）") {
                         ForEach($previewGrades) { $g in
                             HStack {
@@ -342,6 +399,33 @@ struct PortalImportSheet: View {
                             }
                         }
                     }
+                } else {
+                    Section("已识别 \(previewExams.count) 场考试（将导入为 DDL 考试倒计时）") {
+                        ForEach(previewExams) { exam in
+                            let days = exam.daysRemaining()
+                            let badgeText = days < 0 ? "已结束 \(-days)天" : (days == 0 ? "今天" : "剩 \(days) 天")
+                            HStack(alignment: .top) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(exam.title).font(.subheadline.bold())
+                                    Text(exam.dueDateIso)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(primaryColor)
+                                    if !exam.note.isEmpty {
+                                        Text(exam.note)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Text(badgeText)
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(primaryColor.opacity(0.14), in: Capsule())
+                                    .foregroundStyle(primaryColor)
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle("导入预览")
@@ -352,13 +436,16 @@ struct PortalImportSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("确认导入") {
-                        if mode == .courses {
+                        switch mode {
+                        case .courses:
                             onImportCourses(previewCourses, replaceExisting)
                             if !detectedSemesterStart.isEmpty {
                                 onSemesterStartDetected(detectedSemesterStart)
                             }
-                        } else {
+                        case .grades:
                             onImportGrades(previewGrades, replaceExisting)
+                        case .exams:
+                            onImportExams(previewExams, replaceExisting)
                         }
                         AppleHaptics.success()
                         showPreview = false
@@ -416,7 +503,12 @@ struct PortalImportSheet: View {
     }
 
     private func extractFromWebView() {
-        let js = mode == .courses ? ZzuPortalScripts.courseExtractJS : ZzuPortalScripts.gradeExtractJS
+        let js: String
+        switch mode {
+        case .courses: js = ZzuPortalScripts.courseExtractJS
+        case .grades: js = ZzuPortalScripts.gradeExtractJS
+        case .exams: js = ZzuPortalScripts.examExtractJS
+        }
         statusMessage = "正在解析页面数据..."
         isErrorStatus = false
         webController.evaluate(js: js) { raw, error in
@@ -427,12 +519,13 @@ struct PortalImportSheet: View {
                 return
             }
             guard let raw, !raw.isEmpty else {
-                statusMessage = "未提取到数据，请确认已打开课表或成绩表格页面。"
+                statusMessage = "未提取到数据，请确认已打开对应教务页面。"
                 isErrorStatus = true
                 AppleHaptics.warning()
                 return
             }
-            if mode == .courses {
+            switch mode {
+            case .courses:
                 let res = ZzuPortalImporter.parseExtractedCoursesResult(raw)
                 if res.courses.isEmpty {
                     statusMessage = "当前页面未检测到课表数据，请切换到「我的课表」并等待渲染完成后再试（可点刷新触发 JSON 抓取）。"
@@ -446,7 +539,7 @@ struct PortalImportSheet: View {
                     AppleHaptics.success()
                     showPreview = true
                 }
-            } else {
+            case .grades:
                 let grades = ZzuPortalImporter.parseExtractedGradesJson(raw)
                 if grades.isEmpty {
                     statusMessage = "当前页面未检测到成绩表格，请切换到「我的成绩」后再试。"
@@ -459,12 +552,26 @@ struct PortalImportSheet: View {
                     AppleHaptics.success()
                     showPreview = true
                 }
+            case .exams:
+                let res = ZzuPortalImporter.parseExtractedExamsResult(raw)
+                if res.exams.isEmpty {
+                    statusMessage = "当前页面未检测到考试安排，请切换到「我的考试」或「考试安排」并等待加载完成后再试。"
+                    isErrorStatus = true
+                    AppleHaptics.warning()
+                } else {
+                    previewExams = res.exams
+                    statusMessage = "成功识别 \(res.exams.count) 场考试（\(res.sourceLabel)）"
+                    isErrorStatus = false
+                    AppleHaptics.success()
+                    showPreview = true
+                }
             }
         }
     }
 
     private func parsePastedText() {
-        if mode == .courses {
+        switch mode {
+        case .courses:
             let courses = ZzuPortalImporter.parseCoursesFromTextOrHtml(pasteText)
             if courses.isEmpty {
                 statusMessage = "未能从粘贴内容中识别出课程，请检查格式。"
@@ -476,7 +583,7 @@ struct PortalImportSheet: View {
                 isErrorStatus = false
                 showPreview = true
             }
-        } else {
+        case .grades:
             let grades = ZzuPortalImporter.parseGradesFromTextOrHtml(pasteText)
             if grades.isEmpty {
                 statusMessage = "未能从粘贴内容中识别出成绩，请检查格式。"
@@ -484,6 +591,17 @@ struct PortalImportSheet: View {
                 AppleHaptics.warning()
             } else {
                 previewGrades = grades
+                isErrorStatus = false
+                showPreview = true
+            }
+        case .exams:
+            let exams = ZzuPortalImporter.parseExamsFromTextOrHtml(pasteText)
+            if exams.isEmpty {
+                statusMessage = "未能从粘贴内容中识别出考试信息，请检查是否包含课程名与考试日期。"
+                isErrorStatus = true
+                AppleHaptics.warning()
+            } else {
+                previewExams = exams
                 isErrorStatus = false
                 showPreview = true
             }

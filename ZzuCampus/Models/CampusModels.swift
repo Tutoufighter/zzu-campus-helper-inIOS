@@ -457,6 +457,48 @@ struct CanteenSpot: Identifiable, Codable, Equatable, Hashable {
     var resolvedCampus: ZzuCampus { area.campus }
 }
 
+// MARK: - Study Roulette (Backend Dev)
+
+enum StudyDomain: String, Codable, CaseIterable, Identifiable {
+    case languageAndBase = "LANGUAGE_BASE"
+    case networkAndProtocol = "NETWORK_PROTOCOL"
+    case databaseAndCache = "DATABASE_CACHE"
+    case frameworkAndEngineering = "FRAMEWORK_ENGINEERING"
+    case architectureAndOps = "ARCHITECTURE_OPS"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .languageAndBase: return "语言与基础"
+        case .networkAndProtocol: return "网络与协议"
+        case .databaseAndCache: return "数据库与缓存"
+        case .frameworkAndEngineering: return "框架与工程"
+        case .architectureAndOps: return "进阶与部署"
+        }
+    }
+
+    var sfSymbol: String {
+        switch self {
+        case .languageAndBase: return "chevron.left.forwardslash.chevron.right"
+        case .networkAndProtocol: return "network"
+        case .databaseAndCache: return "cylinder.split.1x2.fill"
+        case .frameworkAndEngineering: return "hammer.fill"
+        case .architectureAndOps: return "server.rack"
+        }
+    }
+}
+
+struct StudyTopic: Identifiable, Codable, Equatable, Hashable {
+    var id: String
+    var title: String
+    var domain: StudyDomain
+    var summary: String
+    var suggestedMinutes: Int = 45
+    var resourceHint: String = ""
+    var isCustom: Bool = false
+}
+
 // MARK: - Theme
 
 enum AppThemePalette: String, Codable, CaseIterable, Identifiable {
@@ -518,7 +560,7 @@ enum ThemeModeOption: String, Codable, CaseIterable, Identifiable {
 // MARK: - Root Persisted State
 
 struct CampusDataState: Codable, Equatable {
-    var schemaVersion: Int = 4
+    var schemaVersion: Int = 5
     var currentWeek: Int = 15
     var semesterStartDateIso: String = ""
     var selectedCampus: ZzuCampus = .main
@@ -532,6 +574,64 @@ struct CampusDataState: Codable, Equatable {
     var priorGpa: Double = 3.45
     var canteenSpots: [CanteenSpot] = []
     var recentDraws: [String] = []
+    var studyTopics: [StudyTopic] = []
+    var recentStudyDraws: [String] = []
+
+    init(
+        schemaVersion: Int = 5,
+        currentWeek: Int = 15,
+        semesterStartDateIso: String = "",
+        selectedCampus: ZzuCampus = .main,
+        themePalette: AppThemePalette = .zzuCrimson,
+        themeMode: ThemeModeOption = .system,
+        courses: [CourseItem] = [],
+        ddls: [DdlItem] = [],
+        gpaCourses: [GpaCourse] = [],
+        gpaMode: GpaMode = .zzu4Step,
+        priorCredits: Double = 42.0,
+        priorGpa: Double = 3.45,
+        canteenSpots: [CanteenSpot] = [],
+        recentDraws: [String] = [],
+        studyTopics: [StudyTopic] = [],
+        recentStudyDraws: [String] = []
+    ) {
+        self.schemaVersion = schemaVersion
+        self.currentWeek = currentWeek
+        self.semesterStartDateIso = semesterStartDateIso
+        self.selectedCampus = selectedCampus
+        self.themePalette = themePalette
+        self.themeMode = themeMode
+        self.courses = courses
+        self.ddls = ddls
+        self.gpaCourses = gpaCourses
+        self.gpaMode = gpaMode
+        self.priorCredits = priorCredits
+        self.priorGpa = priorGpa
+        self.canteenSpots = canteenSpots
+        self.recentDraws = recentDraws
+        self.studyTopics = studyTopics
+        self.recentStudyDraws = recentStudyDraws
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        currentWeek = try c.decodeIfPresent(Int.self, forKey: .currentWeek) ?? 15
+        semesterStartDateIso = try c.decodeIfPresent(String.self, forKey: .semesterStartDateIso) ?? ""
+        selectedCampus = try c.decodeIfPresent(ZzuCampus.self, forKey: .selectedCampus) ?? .main
+        themePalette = try c.decodeIfPresent(AppThemePalette.self, forKey: .themePalette) ?? .zzuCrimson
+        themeMode = try c.decodeIfPresent(ThemeModeOption.self, forKey: .themeMode) ?? .system
+        courses = try c.decodeIfPresent([CourseItem].self, forKey: .courses) ?? []
+        ddls = try c.decodeIfPresent([DdlItem].self, forKey: .ddls) ?? []
+        gpaCourses = try c.decodeIfPresent([GpaCourse].self, forKey: .gpaCourses) ?? []
+        gpaMode = try c.decodeIfPresent(GpaMode.self, forKey: .gpaMode) ?? .zzu4Step
+        priorCredits = try c.decodeIfPresent(Double.self, forKey: .priorCredits) ?? 42.0
+        priorGpa = try c.decodeIfPresent(Double.self, forKey: .priorGpa) ?? 3.45
+        canteenSpots = try c.decodeIfPresent([CanteenSpot].self, forKey: .canteenSpots) ?? []
+        recentDraws = try c.decodeIfPresent([String].self, forKey: .recentDraws) ?? []
+        studyTopics = try c.decodeIfPresent([StudyTopic].self, forKey: .studyTopics) ?? []
+        recentStudyDraws = try c.decodeIfPresent([String].self, forKey: .recentStudyDraws) ?? []
+    }
 }
 
 // MARK: - Period & Schedule Metadata

@@ -3,6 +3,7 @@ import Foundation
 enum PortalImportMode: String, Identifiable {
     case courses
     case grades
+    case exams
 
     var id: String { rawValue }
 }
@@ -11,6 +12,11 @@ struct CourseExtractionResult {
     let sourceLabel: String
     let courses: [CourseItem]
     let semesterStartDateIso: String
+}
+
+struct ExamExtractionResult {
+    let sourceLabel: String
+    let exams: [DdlItem]
 }
 
 private struct RawExtractedCourse: Decodable {
@@ -42,9 +48,25 @@ private struct RawExtractedGrade: Decodable {
     let officialGradePoint: Double?
 }
 
+private struct RawExtractedExam: Decodable {
+    let courseName: String?
+    let title: String?
+    let dueDateIso: String?
+    let timeRange: String?
+    let location: String?
+    let seatNo: String?
+    let examType: String?
+}
+
+private struct RawExamPayload: Decodable {
+    let source: String?
+    let items: [RawExtractedExam]?
+}
+
 enum ZzuPortalImporter {
     static let urlZzuStudent = "https://jwxt.zzu.edu.cn/student/home"
     static let urlZzuSecondaryPortal = "https://jwxt.zzu.edu.cn/manager/secondary-portal"
+    static let urlZzuExamArrange = "https://jwxt.zzu.edu.cn/student/for-std/exam-arrange"
     static let urlZzuEhall = "https://ehall.v.zzu.edu.cn/"
     static let urlZzuOldJw = "https://jw.v.zzu.edu.cn/eams/login.action"
 
@@ -165,6 +187,273 @@ enum ZzuPortalImporter {
                 officialGradePoint: official
             )
         }
+    }
+
+    static func parseExtractedExamsResult(_ rawResult: String) -> ExamExtractionResult {
+        let trimmed = rawResult.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "null", let data = trimmed.data(using: .utf8) else {
+            return ExamExtractionResult(sourceLabel: "", exams: [])
+        }
+        let decoder = JSONDecoder()
+        let payload = try? decoder.decode(RawExamPayload.self, from: data)
+        let source = (payload?.source?.isEmpty == false) ? payload!.source! : "教务考试解析"
+        let rawList: [RawExtractedExam]
+        if let items = payload?.items {
+            rawList = items
+        } else if let list = try? decoder.decode([RawExtractedExam].self, from: data) {
+            rawList = list
+        } else {
+            rawList = []
+        }
+
+        var seen = Set<String>()
+        var out: [DdlItem] = []
+        for item in rawList {
+            let course = (item.courseName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawTitle = (item.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let dueDateIso = normalizeIsoDate((item.dueDateIso ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            guard !dueDateIso.isEmpty else { continue }
+            let finalCourse = course.isEmpty ? rawTitle : course
+            guard !finalCourse.isEmpty else { continue }
+
+            let examType = (item.examType ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let title: String
+            if !rawTitle.isEmpty {
+                title = rawTitle
+            } else if !examType.isEmpty && examType.count <= 8 {
+                title = "\(finalCourse) \(examType)"
+            } else {
+                title = "\(finalCourse) 考试"
+            }
+
+            var noteParts: [String] = []
+            let timeRange = (item.timeRange ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let location = (item.location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let seatNo = (item.seatNo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !timeRange.isEmpty { noteParts.append("时间：\(timeRange)") }
+            if !location.isEmpty { noteParts.append("考场：\(location)") }
+            if !seatNo.isEmpty { noteParts.append("座号：\(seatNo)") }
+            if !examType.isEmpty && !title.contains(examType) { noteParts.append("类型：\(examType)") }
+
+            let key = "\(finalCourse)|\(dueDateIso)|\(timeRange)"
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+
+            out.append(DdlItem(
+                id: UUID().uuidString,
+                title: title,
+                courseName: finalCourse,
+                category: .exam,
+                dueDateIso: dueDateIso,
+                note: noteParts.joined(separator: " · "),
+                isDone: false
+            ))
+        }
+
+        out.sort { $0.dueDateIso < $1.dueDateIso }
+        return ExamExtractionResult(sourceLabel: source, exams: out)
+    }
+
+    /// 文本 / HTML / JSON 粘贴解析考试安排
+    static func parseExamsFromTextOrHtml(_ content: String) -> [DdlItem] {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        if (trimmed.hasPrefix("{") || trimmed.hasPrefix("[")),
+           (trimmed.contains("dueDateIso") || trimmed.contains("examDate") || trimmed.contains("examTime") || trimmed.contains("courseName")) {
+            let direct = parseExtractedExamsResult(trimmed).exams
+            if !direct.isEmpty { return direct }
+            let fromJson = parseExamJsonText(trimmed)
+            if !fromJson.isEmpty { return fromJson }
+        }
+
+        let cleaned = content.lowercased().contains("<tr") ? stripHtmlTableToLines(content) : content
+        let lines = cleaned
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        let dateRegex = try? NSRegularExpression(pattern: #"(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})日?"#)
+        let timeRegex = try? NSRegularExpression(pattern: #"(\d{1,2}[:：]\d{2})\s*[-~～至到]\s*(\d{1,2}[:：]\d{2})"#)
+        let seatRegex = try? NSRegularExpression(pattern: #"(?:座号|座位号?|号位)\s*[:：]?\s*([A-Za-z0-9-]+)"#)
+        let codeRegex = try? NSRegularExpression(pattern: #"^[A-Za-z0-9_-]{4,}$"#)
+        let excludedTokens: Set<String> = [
+            "课程名称", "考试时间", "考试日期", "考试地点", "考场", "座号", "座位号", "考试类型", "状态",
+            "正常", "已安排", "未开始", "已结束", "闭卷", "开卷", "笔试", "机考", "期末考试", "期中考试", "补考", "缓考"
+        ]
+
+        var seen = Set<String>()
+        var out: [DdlItem] = []
+
+        for line in lines {
+            if line.contains("课程名称") && (line.contains("考试") || line.contains("考场")) { continue }
+            let nsLine = line as NSString
+            let fullRange = NSRange(location: 0, length: nsLine.length)
+            guard let dm = dateRegex?.firstMatch(in: line, range: fullRange) else { continue }
+
+            let y = nsLine.substring(with: dm.range(at: 1))
+            let mo = Int(nsLine.substring(with: dm.range(at: 2))) ?? 0
+            let d = Int(nsLine.substring(with: dm.range(at: 3))) ?? 0
+            guard (1...12).contains(mo), (1...31).contains(d) else { continue }
+            let dueDateIso = String(format: "%@-%02d-%02d", y, mo, d)
+
+            var timeRange = ""
+            if let tm = timeRegex?.firstMatch(in: line, range: fullRange) {
+                let t1 = nsLine.substring(with: tm.range(at: 1)).replacingOccurrences(of: "：", with: ":")
+                let t2 = nsLine.substring(with: tm.range(at: 2)).replacingOccurrences(of: "：", with: ":")
+                timeRange = "\(t1)-\(t2)"
+            }
+
+            var seatNo = ""
+            if let sm = seatRegex?.firstMatch(in: line, range: fullRange) {
+                seatNo = nsLine.substring(with: sm.range(at: 1))
+            }
+
+            var tokens = line
+                .replacingOccurrences(of: #"[\t,，|]+|\s{2,}"#, with: "\t", options: .regularExpression)
+                .split(separator: "\t")
+                .map { String($0).trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            if tokens.count < 2 {
+                tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+            }
+
+            let courseName = tokens.first { tok in
+                tok.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF }
+                    && !excludedTokens.contains(tok)
+                    && !matches(dateRegex, in: tok)
+                    && !matches(timeRegex, in: tok)
+                    && !tok.hasSuffix("校区")
+                    && !tok.hasPrefix("座号")
+                    && !tok.hasPrefix("座位")
+            } ?? tokens.first { tok in
+                tok.count >= 2 && !fullMatches(codeRegex, in: tok) && !matches(dateRegex, in: tok) && !matches(timeRegex, in: tok)
+            } ?? ""
+            guard !courseName.isEmpty else { continue }
+
+            let examType = tokens.first { tok in
+                tok != courseName && (tok.contains("期末") || tok.contains("期中") || tok.contains("补考") || tok.contains("缓考") || tok == "闭卷" || tok == "开卷" || tok == "机考")
+            } ?? ""
+
+            let location = tokens.first { tok in
+                tok != courseName
+                    && tok != examType
+                    && !matches(dateRegex, in: tok)
+                    && !matches(timeRegex, in: tok)
+                    && !tok.hasPrefix("座号")
+                    && !tok.hasPrefix("座位")
+                    && (tok.contains("楼") || tok.contains("教") || tok.contains("室") || tok.contains("馆") || tok.contains("中心") || tok.contains("校区") || tok.range(of: #"\d+-\d+"#, options: .regularExpression) != nil)
+            } ?? ""
+
+            if seatNo.isEmpty, let lastTok = tokens.last,
+               lastTok != courseName, lastTok != location,
+               lastTok.range(of: #"^\d{1,3}$"#, options: .regularExpression) != nil {
+                seatNo = lastTok
+            }
+
+            var noteParts: [String] = []
+            if !timeRange.isEmpty { noteParts.append("时间：\(timeRange)") }
+            if !location.isEmpty { noteParts.append("考场：\(location)") }
+            if !seatNo.isEmpty { noteParts.append("座号：\(seatNo)") }
+            if !examType.isEmpty { noteParts.append("类型：\(examType)") }
+
+            let title = (!examType.isEmpty && examType.contains("考"))
+                ? "\(courseName) \(examType)"
+                : "\(courseName) 考试"
+
+            let key = "\(courseName)|\(dueDateIso)|\(timeRange)"
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+
+            out.append(DdlItem(
+                id: UUID().uuidString,
+                title: title,
+                courseName: courseName,
+                category: .exam,
+                dueDateIso: dueDateIso,
+                note: noteParts.joined(separator: " · "),
+                isDone: false
+            ))
+        }
+
+        out.sort { $0.dueDateIso < $1.dueDateIso }
+        return out
+    }
+
+    private static func parseExamJsonText(_ raw: String) -> [DdlItem] {
+        guard let data = raw.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+        var dicts: [[String: Any]] = []
+        func collect(_ obj: Any) {
+            if let d = obj as? [String: Any] {
+                if d["courseName"] != nil || d["course"] != nil || d["examDate"] != nil || d["examTime"] != nil {
+                    dicts.append(d)
+                }
+                for (_, v) in d { collect(v) }
+            } else if let arr = obj as? [Any] {
+                for item in arr { collect(item) }
+            }
+        }
+        collect(root)
+
+        let dateRegex = try? NSRegularExpression(pattern: #"(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})"#)
+        let timeRegex = try? NSRegularExpression(pattern: #"(\d{1,2}:\d{2})\s*[-~～至到]\s*(\d{1,2}:\d{2})"#)
+        var seen = Set<String>()
+        var out: [DdlItem] = []
+
+        for d in dicts {
+            let course = extractAnyName(d["courseName"] ?? d["course"] ?? d["lessonName"] ?? d["examName"])
+            guard !course.isEmpty else { continue }
+            let combinedDate = [d["examDate"], d["examTime"], d["dateTimePlace"], d["startTime"], d["date"]]
+                .compactMap { $0 as? String }
+                .joined(separator: " ")
+            let ns = combinedDate as NSString
+            guard let dm = dateRegex?.firstMatch(in: combinedDate, range: NSRange(location: 0, length: ns.length)) else { continue }
+            let y = ns.substring(with: dm.range(at: 1))
+            let mo = Int(ns.substring(with: dm.range(at: 2))) ?? 0
+            let day = Int(ns.substring(with: dm.range(at: 3))) ?? 0
+            guard (1...12).contains(mo), (1...31).contains(day) else { continue }
+            let iso = String(format: "%@-%02d-%02d", y, mo, day)
+
+            var timeRange = ""
+            if let tm = timeRegex?.firstMatch(in: combinedDate, range: NSRange(location: 0, length: ns.length)) {
+                timeRange = "\(ns.substring(with: tm.range(at: 1)))-\(ns.substring(with: tm.range(at: 2)))"
+            }
+            let room = extractAnyName(d["roomName"] ?? d["room"] ?? d["examRoom"] ?? d["examPlace"] ?? d["place"])
+            let seat = (d["seatNo"] ?? d["seatNum"] ?? d["seat"]).map { "\($0)" }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var noteParts: [String] = []
+            if !timeRange.isEmpty { noteParts.append("时间：\(timeRange)") }
+            if !room.isEmpty { noteParts.append("考场：\(room)") }
+            if !seat.isEmpty { noteParts.append("座号：\(seat)") }
+
+            let key = "\(course)|\(iso)|\(timeRange)"
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            out.append(DdlItem(
+                id: UUID().uuidString,
+                title: "\(course) 考试",
+                courseName: course,
+                category: .exam,
+                dueDateIso: iso,
+                note: noteParts.joined(separator: " · "),
+                isDone: false
+            ))
+        }
+        return out.sorted { $0.dueDateIso < $1.dueDateIso }
+    }
+
+    private static func normalizeIsoDate(_ raw: String) -> String {
+        let regex = try? NSRegularExpression(pattern: #"(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})"#)
+        let ns = raw as NSString
+        guard let m = regex?.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) else { return "" }
+        let y = ns.substring(with: m.range(at: 1))
+        let mo = Int(ns.substring(with: m.range(at: 2))) ?? 0
+        let d = Int(ns.substring(with: m.range(at: 3))) ?? 0
+        guard (1...12).contains(mo), (1...31).contains(d) else { return "" }
+        return String(format: "%@-%02d-%02d", y, mo, d)
     }
 
     /// 兜底文本/HTML/JSON 解析课表

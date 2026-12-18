@@ -10,20 +10,41 @@ enum ZzuPortalScripts {
           var root = win;
           try { if (win.top && win.top.document) root = win.top; } catch (e) {}
           if (!root.__ZZU_CAPTURED_COURSE_PAYLOADS__) root.__ZZU_CAPTURED_COURSE_PAYLOADS__ = [];
+          if (!root.__ZZU_CAPTURED_EXAM_PAYLOADS__) root.__ZZU_CAPTURED_EXAM_PAYLOADS__ = [];
 
           function maybeSave(url, text) {
-            if (!text || typeof text !== 'string' || text.length < 30) return;
+            if (!text || typeof text !== 'string' || text.length < 20) return;
+            var u = String(url || '');
             var looksLikeCourse = text.indexOf('studentTableVms') !== -1 ||
               text.indexOf('courseTableVms') !== -1 ||
               (text.indexOf('"scheduleList"') !== -1 && text.indexOf('"lessonList"') !== -1) ||
               (text.indexOf('"activities"') !== -1 && (text.indexOf('"weekday"') !== -1 || text.indexOf('"startUnit"') !== -1 || text.indexOf('"startTime"') !== -1)) ||
-              (url && (url.indexOf('course-table/get-data') !== -1 || url.indexOf('schedule-table/datum') !== -1 || url.indexOf('schedule-table/get-data') !== -1 || url.indexOf('print-data') !== -1));
+              (u && (u.indexOf('course-table/get-data') !== -1 || u.indexOf('schedule-table/datum') !== -1 || u.indexOf('schedule-table/get-data') !== -1 || u.indexOf('print-data') !== -1));
             if (looksLikeCourse) {
               try {
                 var parsed = JSON.parse(text);
-                root.__ZZU_CAPTURED_COURSE_PAYLOADS__.push({ url: String(url || ''), data: parsed });
+                root.__ZZU_CAPTURED_COURSE_PAYLOADS__.push({ url: u, data: parsed });
                 if (root.__ZZU_CAPTURED_COURSE_PAYLOADS__.length > 16) {
                   root.__ZZU_CAPTURED_COURSE_PAYLOADS__.shift();
+                }
+              } catch (e) {}
+            }
+            var looksLikeExam =
+              text.indexOf('"examTime"') !== -1 ||
+              text.indexOf('"examDate"') !== -1 ||
+              text.indexOf('"examRoom"') !== -1 ||
+              text.indexOf('"examPlace"') !== -1 ||
+              text.indexOf('"seatNo"') !== -1 ||
+              text.indexOf('"examTake') !== -1 ||
+              text.indexOf('"dateTimePlace"') !== -1 ||
+              text.indexOf('"examBatch"') !== -1 ||
+              (u && (u.indexOf('exam-arrange') !== -1 || u.indexOf('exam-batch') !== -1 || u.indexOf('examTake') !== -1 || u.indexOf('stdExam') !== -1 || u.indexOf('my-exam') !== -1 || u.indexOf('exam-schedule') !== -1 || u.indexOf('getExam') !== -1));
+            if (looksLikeExam) {
+              try {
+                var parsedExam = JSON.parse(text);
+                root.__ZZU_CAPTURED_EXAM_PAYLOADS__.push({ url: u, data: parsedExam });
+                if (root.__ZZU_CAPTURED_EXAM_PAYLOADS__.length > 16) {
+                  root.__ZZU_CAPTURED_EXAM_PAYLOADS__.shift();
                 }
               } catch (e) {}
             }
@@ -32,14 +53,22 @@ enum ZzuPortalScripts {
           function maybeSaveObj(url, obj) {
             if (!obj || typeof obj !== 'object') return;
             try {
+              var u = String(url || '');
               var hasKey = !!(obj.studentTableVms || obj.courseTableVms || obj.activities ||
                 (obj.result && (obj.result.scheduleList || obj.result.studentTableVms || obj.result.activities)) ||
                 (obj.data && (obj.data.scheduleList || obj.data.studentTableVms || obj.data.activities)));
-              var urlHit = url && (url.indexOf('course-table/get-data') !== -1 || url.indexOf('schedule-table/datum') !== -1 || url.indexOf('schedule-table/get-data') !== -1 || url.indexOf('print-data') !== -1);
+              var urlHit = u && (u.indexOf('course-table/get-data') !== -1 || u.indexOf('schedule-table/datum') !== -1 || u.indexOf('schedule-table/get-data') !== -1 || u.indexOf('print-data') !== -1);
               if (hasKey || urlHit) {
-                root.__ZZU_CAPTURED_COURSE_PAYLOADS__.push({ url: String(url || ''), data: obj });
+                root.__ZZU_CAPTURED_COURSE_PAYLOADS__.push({ url: u, data: obj });
                 if (root.__ZZU_CAPTURED_COURSE_PAYLOADS__.length > 16) {
                   root.__ZZU_CAPTURED_COURSE_PAYLOADS__.shift();
+                }
+              }
+              var examUrlHit = u && (u.indexOf('exam-arrange') !== -1 || u.indexOf('exam-batch') !== -1 || u.indexOf('examTake') !== -1 || u.indexOf('stdExam') !== -1 || u.indexOf('my-exam') !== -1 || u.indexOf('exam-schedule') !== -1 || u.indexOf('getExam') !== -1);
+              if (examUrlHit) {
+                root.__ZZU_CAPTURED_EXAM_PAYLOADS__.push({ url: u, data: obj });
+                if (root.__ZZU_CAPTURED_EXAM_PAYLOADS__.length > 16) {
+                  root.__ZZU_CAPTURED_EXAM_PAYLOADS__.shift();
                 }
               }
             } catch (e) {}
@@ -81,7 +110,7 @@ enum ZzuPortalScripts {
                     if (resp && resp.ok && resp.type !== 'opaque') {
                       var ct = (resp.headers && resp.headers.get) ? String(resp.headers.get('content-type') || '') : '';
                       if (ct.indexOf('json') !== -1 || ct.indexOf('text/plain') !== -1 ||
-                          (reqUrl && (reqUrl.indexOf('course-table') !== -1 || reqUrl.indexOf('schedule-table') !== -1))) {
+                          (reqUrl && (reqUrl.indexOf('course-table') !== -1 || reqUrl.indexOf('schedule-table') !== -1 || reqUrl.indexOf('exam') !== -1))) {
                         resp.clone().text().then(function(txt) { maybeSave(reqUrl, txt); }).catch(function(){});
                       }
                     }
@@ -149,16 +178,20 @@ enum ZzuPortalScripts {
       var tables = document.querySelectorAll('table').length;
       var frames = document.querySelectorAll('iframe').length;
       var payloads = [];
+      var examPayloads = [];
       try {
         payloads = (window.top && window.top.__ZZU_CAPTURED_COURSE_PAYLOADS__) ? window.top.__ZZU_CAPTURED_COURSE_PAYLOADS__ : [];
+        examPayloads = (window.top && window.top.__ZZU_CAPTURED_EXAM_PAYLOADS__) ? window.top.__ZZU_CAPTURED_EXAM_PAYLOADS__ : [];
       } catch (e) {
         payloads = window.__ZZU_CAPTURED_COURSE_PAYLOADS__ || [];
+        examPayloads = window.__ZZU_CAPTURED_EXAM_PAYLOADS__ || [];
       }
       var urls = payloads.slice(-3).map(function(p) {
         return String(p.url || '').split('?')[0].split('/').slice(-2).join('/');
       }).join(', ');
       return '标题:' + (document.title || '无') +
-        ' | 已拦截JSON:' + payloads.length + (urls ? ' (' + urls + ')' : '') +
+        ' | 课表JSON:' + payloads.length + (urls ? ' (' + urls + ')' : '') +
+        ' | 考试JSON:' + examPayloads.length +
         ' | 表格:' + tables +
         ' | iframe:' + frames +
         ' | 字数:' + bodyLen;
@@ -979,6 +1012,247 @@ enum ZzuPortalScripts {
         }
       }
       return JSON.stringify(results);
+    })();
+    """#
+
+    /// 郑州大学教务考试安排高精度提取脚本（官方 JSON 优先 + 表格 / 卡片 DOM 解析）
+    static let examExtractJS: String = #"""
+    (function() {
+      function collectFrames(win, docs, wins) {
+        try {
+          if (!win || !win.document) return;
+          docs.push(win.document);
+          wins.push(win);
+          var frames = win.frames || [];
+          for (var i = 0; i < frames.length; i++) collectFrames(frames[i], docs, wins);
+        } catch (e) {}
+      }
+
+      function pad2(n) {
+        var x = parseInt(n, 10);
+        return (x < 10 ? '0' : '') + x;
+      }
+
+      function extractIsoDate(text) {
+        var s = String(text || '');
+        var m = s.match(/(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/);
+        if (!m) return '';
+        var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+        if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+        return y + '-' + pad2(mo) + '-' + pad2(d);
+      }
+
+      function extractTimeRange(text) {
+        var s = String(text || '').replace(/：/g, ':');
+        var m = s.match(/(\d{1,2}:\d{2})\s*[-~～至到]\s*(\d{1,2}:\d{2})/);
+        if (m) return m[1] + '-' + m[2];
+        var m2 = s.match(/\b(\d{1,2}:\d{2})\b/);
+        return m2 ? m2[1] : '';
+      }
+
+      function extractName(v) {
+        if (!v) return '';
+        if (typeof v === 'string') return v.trim();
+        if (typeof v === 'object') {
+          return String(v.nameZh || v.name || v.title || v.roomName || v.courseName || v.text || '').trim();
+        }
+        return '';
+      }
+
+      function cleanCourseName(raw) {
+        return String(raw || '')
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/[\(（][A-Za-z0-9_-]{4,}[\)）]$/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function normalizeExamRecord(obj) {
+        if (!obj || typeof obj !== 'object') return null;
+        var course = cleanCourseName(
+          extractName(obj.courseName || obj.course || obj.lessonName || obj.subjectName || obj.examCourseName || obj.kcmc)
+        );
+        var examTitle = cleanCourseName(extractName(obj.examName || obj.title || obj.batchName));
+        if (!course && examTitle) course = examTitle;
+        if (!course) return null;
+
+        var dateCandidates = [
+          obj.examDate, obj.examDateStr, obj.date, obj.examTime, obj.examTimeStr,
+          obj.dateTimePlace, obj.startTime, obj.examStartTime, obj.beginTime, obj.kssj
+        ];
+        var dueDateIso = '';
+        var timeRange = '';
+        for (var i = 0; i < dateCandidates.length; i++) {
+          var cand = dateCandidates[i];
+          if (!cand) continue;
+          var str = typeof cand === 'string' ? cand : (typeof cand === 'number' && cand > 1000000000000 ? new Date(cand).toISOString() : String(cand));
+          if (!dueDateIso) dueDateIso = extractIsoDate(str);
+          if (!timeRange) timeRange = extractTimeRange(str);
+        }
+        if (!timeRange && obj.startTime && obj.endTime) {
+          var t1 = extractTimeRange(obj.startTime);
+          var t2 = extractTimeRange(obj.endTime);
+          if (t1 && t2 && t1 !== t2) timeRange = t1 + '-' + t2;
+        }
+        if (!dueDateIso) return null;
+
+        var room = extractName(obj.roomName || obj.room || obj.examRoom || obj.examPlace || obj.place || obj.classroom || obj.ksdd || obj.jsmc);
+        var building = extractName(obj.building || obj.campus || obj.xqmc);
+        if (building && room && room.indexOf(building) === -1) {
+          room = building + ' ' + room;
+        } else if (!room && building) {
+          room = building;
+        }
+        var seat = String(obj.seatNo || obj.seatNum || obj.seat || obj.examSeat || obj.zwh || '').trim();
+        var examType = extractName(obj.examType || obj.examBatch || obj.examMode || obj.type || obj.kslx);
+
+        return {
+          courseName: course,
+          title: examTitle && examTitle !== course ? (course + ' · ' + examTitle) : (course + (examType ? (' ' + examType) : ' 考试')),
+          dueDateIso: dueDateIso,
+          timeRange: timeRange,
+          location: room,
+          seatNo: seat,
+          examType: examType
+        };
+      }
+
+      function collectFromJson(obj, out, depth) {
+        if (!obj || typeof obj !== 'object' || depth > 8) return;
+        if (Array.isArray(obj)) {
+          for (var i = 0; i < obj.length; i++) {
+            var rec = normalizeExamRecord(obj[i]);
+            if (rec) out.push(rec);
+            else collectFromJson(obj[i], out, depth + 1);
+          }
+          return;
+        }
+        var recSelf = normalizeExamRecord(obj);
+        if (recSelf) out.push(recSelf);
+        var keys = Object.keys(obj);
+        for (var k = 0; k < keys.length; k++) {
+          var v = obj[keys[k]];
+          if (v && typeof v === 'object') collectFromJson(v, out, depth + 1);
+        }
+      }
+
+      function extractFromHeaderAndRows(headers, dataRows, out) {
+        var joined = headers.join('|');
+        var hasNameCol = joined.indexOf('课程') !== -1 || joined.indexOf('科目') !== -1 || joined.indexOf('考试名称') !== -1;
+        var hasExamCol = joined.indexOf('考试时间') !== -1 || joined.indexOf('考试日期') !== -1 || joined.indexOf('考场') !== -1 ||
+          joined.indexOf('考试地点') !== -1 || joined.indexOf('座号') !== -1 || joined.indexOf('座位') !== -1 ||
+          (joined.indexOf('时间') !== -1 && (joined.indexOf('地点') !== -1 || joined.indexOf('教室') !== -1));
+        if (!hasNameCol || !hasExamCol) return;
+
+        var nameIdx = -1, dateIdx = -1, timeIdx = -1, placeIdx = -1, seatIdx = -1, typeIdx = -1, campusIdx = -1;
+        for (var i = 0; i < headers.length; i++) {
+          var h = headers[i];
+          if (nameIdx === -1 && (h.indexOf('课程名称') !== -1 || h === '课程' || h === '课程名' || h.indexOf('科目') !== -1 || h.indexOf('考试名称') !== -1)) nameIdx = i;
+          if (dateIdx === -1 && (h.indexOf('考试日期') !== -1 || h === '日期')) dateIdx = i;
+          if (timeIdx === -1 && (h.indexOf('考试时间') !== -1 || h.indexOf('时间地点') !== -1 || h === '时间')) timeIdx = i;
+          if (placeIdx === -1 && (h.indexOf('考试地点') !== -1 || h.indexOf('考场') !== -1 || h.indexOf('教室') !== -1 || h.indexOf('地点') !== -1)) placeIdx = i;
+          if (seatIdx === -1 && (h.indexOf('座号') !== -1 || h.indexOf('座位') !== -1)) seatIdx = i;
+          if (typeIdx === -1 && (h.indexOf('考试类型') !== -1 || h.indexOf('考试批次') !== -1 || h.indexOf('考试方式') !== -1 || h.indexOf('类型') !== -1)) typeIdx = i;
+          if (campusIdx === -1 && h.indexOf('校区') !== -1) campusIdx = i;
+        }
+        if (nameIdx === -1) return;
+
+        for (var r = 0; r < dataRows.length; r++) {
+          var tds = dataRows[r].querySelectorAll('td');
+          if (tds.length <= nameIdx) continue;
+          var course = cleanCourseName(tds[nameIdx].innerText || '');
+          if (!course || course === '合计' || course === '总计') continue;
+
+          var rowText = (dataRows[r].innerText || '').replace(/\s+/g, ' ').trim();
+          var dateText = dateIdx >= 0 && tds[dateIdx] ? (tds[dateIdx].innerText || '') : '';
+          var timeText = timeIdx >= 0 && tds[timeIdx] ? (tds[timeIdx].innerText || '') : '';
+          var dueDateIso = extractIsoDate(dateText) || extractIsoDate(timeText) || extractIsoDate(rowText);
+          if (!dueDateIso) continue;
+
+          var timeRange = extractTimeRange(timeText) || extractTimeRange(dateText) || extractTimeRange(rowText);
+          var place = placeIdx >= 0 && tds[placeIdx] ? (tds[placeIdx].innerText || '').replace(/\s+/g, ' ').trim() : '';
+          var campus = campusIdx >= 0 && tds[campusIdx] ? (tds[campusIdx].innerText || '').replace(/\s+/g, ' ').trim() : '';
+          if (campus && place && place.indexOf(campus) === -1) place = campus + ' ' + place;
+          else if (!place && campus) place = campus;
+          var seat = seatIdx >= 0 && tds[seatIdx] ? (tds[seatIdx].innerText || '').replace(/\s+/g, ' ').trim() : '';
+          var examType = typeIdx >= 0 && tds[typeIdx] ? (tds[typeIdx].innerText || '').replace(/\s+/g, ' ').trim() : '';
+
+          out.push({
+            courseName: course,
+            title: course + (examType && examType.length <= 8 ? (' ' + examType) : ' 考试'),
+            dueDateIso: dueDateIso,
+            timeRange: timeRange,
+            location: place,
+            seatNo: seat,
+            examType: examType
+          });
+        }
+      }
+
+      function parseDomTables(docs) {
+        var out = [];
+        for (var d = 0; d < docs.length; d++) {
+          var splitTables = docs[d].querySelectorAll('.el-table, .ant-table');
+          for (var st = 0; st < splitTables.length; st++) {
+            var ths = splitTables[st].querySelectorAll('thead th');
+            var hdr = [];
+            for (var hi = 0; hi < ths.length; hi++) hdr.push((ths[hi].innerText || '').replace(/\s+/g, '').trim());
+            var bodyRows = splitTables[st].querySelectorAll('tbody tr');
+            if (hdr.length > 0 && bodyRows.length > 0) extractFromHeaderAndRows(hdr, bodyRows, out);
+          }
+          var tables = docs[d].querySelectorAll('table');
+          for (var t = 0; t < tables.length; t++) {
+            var rows = tables[t].querySelectorAll('tr');
+            if (rows.length < 2) continue;
+            for (var r = 0; r < Math.min(3, rows.length); r++) {
+              var cells = rows[r].querySelectorAll('th,td');
+              var texts = [];
+              for (var c = 0; c < cells.length; c++) texts.push((cells[c].innerText || '').replace(/\s+/g, '').trim());
+              var rest = [];
+              for (var rr = r + 1; rr < rows.length; rr++) rest.push(rows[rr]);
+              extractFromHeaderAndRows(texts, rest, out);
+            }
+          }
+        }
+        return out;
+      }
+
+      function dedupe(items) {
+        var seen = {}, res = [];
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          var key = (it.courseName || it.title) + '|' + it.dueDateIso + '|' + (it.timeRange || '');
+          if (!seen[key]) {
+            seen[key] = true;
+            res.push(it);
+          }
+        }
+        return res;
+      }
+
+      var docs = [], wins = [];
+      collectFrames(window, docs, wins);
+
+      var jsonItems = [];
+      try {
+        var root = window.top || window;
+        var payloads = root.__ZZU_CAPTURED_EXAM_PAYLOADS__ || [];
+        for (var p = payloads.length - 1; p >= 0; p--) {
+          var tmp = [];
+          collectFromJson(payloads[p].data, tmp, 0);
+          if (tmp.length > 0) {
+            jsonItems = dedupe(tmp);
+            break;
+          }
+        }
+      } catch (e) {}
+
+      if (jsonItems.length > 0) {
+        return JSON.stringify({ source: '教务官方考试接口（高精度）', items: jsonItems });
+      }
+
+      var domItems = dedupe(parseDomTables(docs));
+      return JSON.stringify({ source: '郑大教务考试页面解析', items: domItems });
     })();
     """#
 }

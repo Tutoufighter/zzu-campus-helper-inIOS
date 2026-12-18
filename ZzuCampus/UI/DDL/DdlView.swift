@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DdlView: View {
     @ObservedObject var viewModel: CampusViewModel
+    let onOpenPortalImport: () -> Void
     let onOpenThemePicker: () -> Void
 
     @State private var selectedCategory: DdlCategory? = nil
@@ -49,6 +50,9 @@ struct DdlView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    GlassCircleButton(systemName: "arrow.down.circle.fill", tint: theme.primary, accessibilityLabel: "教务导入考试") {
+                        onOpenPortalImport()
+                    }
                     GlassCircleButton(systemName: "plus", tint: theme.primary, accessibilityLabel: "添加 DDL") {
                         showAddSheet = true
                     }

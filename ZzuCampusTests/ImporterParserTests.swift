@@ -38,4 +38,74 @@ final class ImporterParserTests: XCTestCase {
         XCTAssertEqual(courses[0].location, "南1-301")
         XCTAssertEqual(courses[0].teacher, "王明")
     }
+
+    func testParseExtractedExamsJson() {
+        let json = """
+        {
+          "source": "教务官方考试接口（高精度）",
+          "items": [
+            {
+              "courseName": "概率论与数理统计",
+              "title": "概率论与数理统计 期末考试",
+              "dueDateIso": "2026-06-22",
+              "timeRange": "08:30-10:30",
+              "location": "南核心教学楼 2-204",
+              "seatNo": "18",
+              "examType": "期末考试"
+            }
+          ]
+        }
+        """
+        let res = ZzuPortalImporter.parseExtractedExamsResult(json)
+        XCTAssertEqual(res.exams.count, 1)
+        XCTAssertEqual(res.exams[0].category, .exam)
+        XCTAssertEqual(res.exams[0].courseName, "概率论与数理统计")
+        XCTAssertEqual(res.exams[0].dueDateIso, "2026-06-22")
+        XCTAssertTrue(res.exams[0].note.contains("08:30-10:30"))
+        XCTAssertTrue(res.exams[0].note.contains("南核心教学楼 2-204"))
+        XCTAssertTrue(res.exams[0].note.contains("18"))
+    }
+
+    func testParseExamsFromTextOrHtml() {
+        let raw = """
+        课程名称\t考试日期\t考试时间\t考试地点\t座号
+        数据结构与算法\t2026-06-25\t14:30-16:30\t北核心教学楼 1-302\t27
+        离散数学\t2026年6月28日\t08:30~10:30\t南核 1-408\t座号09
+        """
+        let parsed = ZzuPortalImporter.parseExamsFromTextOrHtml(raw)
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed[0].courseName, "数据结构与算法")
+        XCTAssertEqual(parsed[0].dueDateIso, "2026-06-25")
+        XCTAssertTrue(parsed[0].note.contains("14:30-16:30"))
+        XCTAssertTrue(parsed[0].note.contains("27"))
+        XCTAssertEqual(parsed[1].courseName, "离散数学")
+        XCTAssertEqual(parsed[1].dueDateIso, "2026-06-28")
+        XCTAssertTrue(parsed[1].note.contains("09"))
+    }
+
+    func testCampusDataStateDecodesLegacyV4WithoutStudyFields() throws {
+        let legacyJson = """
+        {
+          "schemaVersion": 4,
+          "currentWeek": 12,
+          "semesterStartDateIso": "2026-03-02",
+          "selectedCampus": "MAIN",
+          "themePalette": "ZZU_CRIMSON",
+          "themeMode": "SYSTEM",
+          "courses": [],
+          "ddls": [],
+          "gpaCourses": [],
+          "gpaMode": "ZZU_4_STEP",
+          "priorCredits": 40.0,
+          "priorGpa": 3.5,
+          "canteenSpots": [],
+          "recentDraws": []
+        }
+        """
+        let decoded = try JSONDecoder().decode(CampusDataState.self, from: Data(legacyJson.utf8))
+        XCTAssertEqual(decoded.schemaVersion, 4)
+        XCTAssertEqual(decoded.currentWeek, 12)
+        XCTAssertTrue(decoded.studyTopics.isEmpty)
+        XCTAssertTrue(decoded.recentStudyDraws.isEmpty)
+    }
 }
